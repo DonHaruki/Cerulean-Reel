@@ -1,0 +1,12 @@
+[
+  {
+    "label": "Real name placeholder",
+    "pattern": "YOUR_REAL_NAME_HERE",
+    "ignore_case": true
+  },
+  {
+    "label": "Personal occupation hint",
+    "pattern": "YOUR_OCCUPATION_HINT_HERE",
+    "ignore_case": false
+  }
+]

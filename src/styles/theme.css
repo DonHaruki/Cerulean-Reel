@@ -1,0 +1,66 @@
+/* Ocean Side (1984) — Dual Palette Design Tokens */
+:root {
+  --bg: #f6fafd;
+  --bg-soft: #eef5fb;
+  --bg-elev: rgba(255, 255, 255, 0.84);
+  --bg-card: #ffffff;
+  --bg-chip: #ebf4fb;
+  --border: rgba(14, 79, 128, 0.12);
+  --border-strong: rgba(2, 132, 199, 0.34);
+
+  --ink: #0f2436;
+  --ink-soft: #3a546b;
+  --ink-muted: #6c8398;
+
+  --accent: #0284c7;
+  --accent-bright: #0ea5e9;
+  --accent-soft: rgba(14, 165, 233, 0.1);
+  --seafoam: #0d9488;
+  --coral: #d94e4e;
+  --coral-soft: rgba(217, 78, 78, 0.1);
+  --gold: #c98a1c;
+
+  --ticket-bg: #f9fbfd;
+  --ticket-stub: #e8f2fa;
+  --ticket-ink: #102536;
+  --ticket-border: rgba(2, 132, 199, 0.25);
+
+  --shadow-card: 0 10px 28px -18px rgba(10, 58, 96, 0.25);
+  --shadow-hover: 0 20px 38px -18px rgba(2, 132, 199, 0.32);
+  --glass-header: rgba(246, 250, 253, 0.84);
+  --grain-opacity: 0.024;
+  --grain-dot: rgba(15, 36, 54, 0.55);
+}
+
+html[data-theme='night'] {
+  --bg: #0b1929;
+  --bg-soft: #0f2238;
+  --bg-elev: rgba(15, 34, 56, 0.82);
+  --bg-card: #122840;
+  --bg-chip: rgba(56, 189, 248, 0.1);
+  --border: rgba(125, 211, 252, 0.14);
+  --border-strong: rgba(56, 189, 248, 0.42);
+
+  --ink: #ecf5fd;
+  --ink-soft: #bad0e3;
+  --ink-muted: #7f9cb5;
+
+  --accent: #38bdf8;
+  --accent-bright: #7dd3fc;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --seafoam: #2dd4bf;
+  --coral: #fb7185;
+  --coral-soft: rgba(251, 113, 133, 0.14);
+  --gold: #fbbf24;
+
+  --ticket-bg: #f4f8fc;
+  --ticket-stub: #e2eef7;
+  --ticket-ink: #0f2436;
+  --ticket-border: rgba(2, 132, 199, 0.3);
+
+  --shadow-card: 0 12px 30px -16px rgba(2, 10, 20, 0.55);
+  --shadow-hover: 0 22px 44px -16px rgba(14, 165, 233, 0.28);
+  --glass-header: rgba(11, 25, 41, 0.82);
+  --grain-opacity: 0.032;
+  --grain-dot: rgba(255, 255, 255, 0.5);
+}

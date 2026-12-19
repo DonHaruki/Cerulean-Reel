@@ -1,0 +1,14 @@
+{
+  "notes": "Key by doubanId string. mode: 'hide' hides comment text while keeping rating/date; mode: 'rewrite' replaces comment with text field.",
+  "overrides": {
+    "0000000": {
+      "mode": "hide",
+      "reason": "Example private note kept local only"
+    },
+    "0000001": {
+      "mode": "rewrite",
+      "text": "克制而冷静的影像表达。",
+      "reason": "Example toned-down phrasing for public sharing"
+    }
+  }
+}

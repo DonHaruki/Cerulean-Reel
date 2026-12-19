@@ -1,0 +1,216 @@
+@import './styles/theme.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    transition: background-color 0.28s ease, color 0.28s ease;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Subtle Shonan seaside light wash */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 75% 42% at 15% -5%, rgba(14, 165, 233, 0.14) 0%, transparent 62%),
+      radial-gradient(ellipse 60% 38% at 88% 8%, rgba(45, 212, 191, 0.1) 0%, transparent 60%),
+      radial-gradient(ellipse 55% 40% at 50% 105%, rgba(2, 132, 199, 0.07) 0%, transparent 62%);
+    transition: opacity 0.35s ease;
+  }
+
+  html[data-theme='night'] body::after {
+    background:
+      radial-gradient(ellipse 75% 42% at 18% -5%, rgba(14, 165, 233, 0.18) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 38% at 86% 6%, rgba(45, 212, 191, 0.12) 0%, transparent 58%),
+      linear-gradient(180deg, rgba(7, 17, 28, 0.18) 0%, rgba(7, 17, 28, 0.65) 100%);
+  }
+
+  /* Delicate 35mm grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 60;
+    opacity: var(--grain-opacity);
+    background-image: radial-gradient(var(--grain-dot) 0.55px, transparent 0.6px);
+    background-size: 3px 3px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Film sprocket strip */
+.sprocket-strip {
+  height: 7px;
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0px,
+    transparent 11px,
+    var(--border-strong) 11px,
+    var(--border-strong) 20px
+  );
+  opacity: 0.45;
+}
+
+/* Subtle horizontal wave hairline */
+.ocean-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border-strong), transparent);
+}
+
+/* Poster card */
+.poster-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+.poster-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-hover);
+}
+
+/* Ticket stub styling */
+.ticket-shell {
+  background: var(--ticket-bg);
+  color: var(--ticket-ink);
+  border: 1px solid var(--ticket-border);
+  border-radius: 6px;
+  box-shadow: 0 28px 70px -18px rgba(7, 22, 38, 0.42);
+  position: relative;
+}
+
+.ticket-perforation {
+  border-top: 2px dashed rgba(2, 132, 199, 0.28);
+  position: relative;
+}
+.ticket-perforation::before,
+.ticket-perforation::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: rgba(8, 22, 36, 0.56);
+}
+.ticket-perforation::before {
+  left: -9px;
+}
+.ticket-perforation::after {
+  right: -9px;
+}
+
+@keyframes tearPop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  42% {
+    transform: scale(1.03) rotate(-1.1deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+.ticket-torn {
+  animation: tearPop 0.34s ease;
+}
+
+/* Essay inline film link */
+.essay-film-ref {
+  color: var(--accent);
+  border-bottom: 1px dashed var(--accent);
+  padding: 0 2px;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+  font-weight: 500;
+}
+.essay-film-ref:hover {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+/* Horizontal strip scrollbar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-enter {
+  animation: fadeSlideUp 0.28s ease-out both;
+}
+
+@keyframes shuffleTilt {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-2deg) scale(0.98); }
+  75% { transform: rotate(2deg) scale(0.98); }
+}
+.animate-shuffle {
+  animation: shuffleTilt 0.24s ease-in-out infinite;
+}
+
+@media print {
+  body::before,
+  body::after,
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+}

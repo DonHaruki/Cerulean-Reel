@@ -1,0 +1,12 @@
+{
+  "movies_json": "PATH_TO_DOUBAN_WATCHED_ENRICHED_JSON",
+  "watchlist_md": "PATH_TO_CUSTOM_WATCHLIST_MD",
+  "essay_sources": {
+    "movie_and_me": "PATH_TO_MOVIE_AND_ME_MD",
+    "japan_roots": "PATH_TO_JAPAN_ROOTS_MD",
+    "giallo_noir": "PATH_TO_GIALLO_NOIR_ANALYSIS_MD",
+    "overview_report": "PATH_TO_OVERVIEW_REPORT_MD",
+    "coming_of_age_report": "PATH_TO_COMING_OF_AGE_REPORT_MD"
+  },
+  "tmdb_api_key": ""
+}

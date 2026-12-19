@@ -1,0 +1,16 @@
+{
+  "name": "潮蓝映志 · Cerulean Reel",
+  "short_name": "潮蓝映志",
+  "description": "一座以海盐晴空与 35mm 胶片策展构筑的私人观影馆藏与杂志场刊。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F6FAFD",
+  "theme_color": "#F6FAFD",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

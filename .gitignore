@@ -1,0 +1,23 @@
+# Dependencies & Build
+node_modules/
+dist/
+.vite/
+
+# Local private configs (NEVER commit to public repo)
+.sync.local.json
+.privacy_patterns.local.json
+.comment_overrides.local.json
+social_review_checklist.md
+scripts/.poster_cache.local.json
+scripts/missing_posters.local.md
+
+# Local manual poster overrides staging (compressed copies live in public/posters/)
+posters_manual/*
+!posters_manual/.gitkeep
+
+# Python / OS / Editor
+__pycache__/
+*.py[cod]
+*.log
+.DS_Store
+Thumbs.db
