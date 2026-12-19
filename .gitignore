@@ -10,6 +10,9 @@ dist/
 social_review_checklist.md
 scripts/.poster_cache.local.json
 scripts/missing_posters.local.md
+scripts/verified_mappings.local.json
+scripts/poster_audit_report.local.md
+scripts/unverified_queue.local.json
 
 # Local manual poster overrides staging (compressed copies live in public/posters/)
 posters_manual/*

@@ -1,21 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-Cerulean Reel · 潮蓝映志 — 多源免 Key 海报自动抓取与 WebP 压缩脚本 (scripts/fetch_posters.py)
+Cerulean Reel · 潮蓝映志 — 严格核验零错配海报抓取脚本 (scripts/fetch_posters.py)
 
-瀑布优先级：
-  0. posters_manual/<id>.{jpg,jpeg,png,webp}（本地手动覆盖优先）
-  1. TMDB API（仅在 .sync.local.json 配置 tmdb_api_key 时启用）
-  2. IMDb Public Suggestion API（免 Key，主力）
-  3. Bangumi API（免 Key，极适合日本动画/特摄/日剧）
-  4. Wikipedia MediaWiki API（zh/en 双语 pageimages）
-  5. 豆瓣公开页 og:image（温和限流 + 连续 5 次受阻自动熔断）
+分级抓取优先级（杜绝书籍封面、真人/动画混配与同名电影错配）：
+  Tier 0: posters_manual/<id>.{jpg,jpeg,png,webp}（用户手动确认海报，最高优先级）
+  Tier 1: scripts/verified_mappings.local.json（Wikidata P4529→P345 / Tavily 交叉核验 / 严格分型 Bangumi type=2/6）
+  Tier 2: 仅对仍无精确映射的极少数条目启用严格分型兜底（动画仅限 Bangumi type=2；绝不允许 type=1 书籍 / type=3 音乐 / type=4 游戏）
 
-输出：public/posters/<id>.webp（宽度约 300px，竖版 2:3 居中裁切，quality=80）
+支持参数：
+  --reverify   对照旧缓存比对底层图片标识，自动重抓覆盖所有已发现错配的海报并产出审计报告
+  --force      全部强制重新下载
+  --workers N  并发线程数（默认 8）
 """
 from __future__ import annotations
 
 import argparse
-import html
 import io
 import json
 import re
@@ -23,6 +22,7 @@ import threading
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -33,9 +33,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "public" / "data"
 POSTERS_DIR = REPO_ROOT / "public" / "posters"
 MANUAL_DIR = REPO_ROOT / "posters_manual"
-SYNC_CONFIG = REPO_ROOT / ".sync.local.json"
+VERIFIED_FILE = REPO_ROOT / "scripts" / "verified_mappings.local.json"
 CACHE_FILE = REPO_ROOT / "scripts" / ".poster_cache.local.json"
 MISSING_MD = REPO_ROOT / "scripts" / "missing_posters.local.md"
+AUDIT_MD = REPO_ROOT / "scripts" / "poster_audit_report.local.md"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -43,9 +44,8 @@ HEADERS = {
 }
 
 TARGET_W, TARGET_H = 300, 450
-douban_lock = threading.Lock()
-douban_fail_streak = 0
-douban_tripped = False
+ANIME_MEDIA = {"动画电影", "动画番剧/OVA"}
+SERIES_MEDIA = {"剧集", "特摄剧", "综艺"}
 cache_lock = threading.Lock()
 
 
@@ -58,17 +58,24 @@ def load_json(path: Path, default: Any) -> Any:
         return default
 
 
+def img_fingerprint(url: str) -> str:
+    if not url:
+        return ""
+    m = re.search(r"(MV5[A-Za-z0-9_+=/]+)", url)
+    if m:
+        return m.group(1)
+    return url.replace("http://", "https://").split("?")[0]
+
+
 def save_webp_and_accent(img_bytes: bytes, out_path: Path) -> str:
     img = Image.open(io.BytesIO(img_bytes))
     img = ImageOps.exif_transpose(img).convert("RGB")
     w, h = img.size
     if w < 120 or h < 120:
         raise ValueError(f"Image too small: {w}x{h}")
-    # Fit into crisp 300x450 portrait poster
     fitted = ImageOps.fit(img, (TARGET_W, TARGET_H), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fitted.save(out_path, "WEBP", quality=80, method=6)
-    # Extract soft representative accent color
     thumb = fitted.resize((24, 36)).quantize(colors=6).convert("RGB")
     pixels = list(thumb.get_flattened_data()) if hasattr(thumb, "get_flattened_data") else list(thumb.getdata())
     best = (2, 132, 199)
@@ -84,245 +91,163 @@ def save_webp_and_accent(img_bytes: bytes, out_path: Path) -> str:
     return f"#{best[0]:02x}{best[1]:02x}{best[2]:02x}"
 
 
-def download_bytes(url: str, session: requests.Session, timeout: int = 10) -> bytes | None:
-    try:
-        r = session.get(url, headers=HEADERS, timeout=timeout, stream=False)
-        if r.status_code == 200 and r.content and len(r.content) > 4096:
-            ct = r.headers.get("Content-Type", "").lower()
-            if "image" in ct or r.content[:4] in (b"\xff\xd8\xff\xe0", b"\xff\xd8\xff\xe1", b"\x89PNG", b"RIFF"):
-                return r.content
-    except Exception:
-        pass
+def download_bytes(url: str, timeout: int = 12) -> bytes | None:
+    for attempt in range(3):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=timeout)
+            if r.status_code == 200 and r.content and len(r.content) > 4096:
+                ct = r.headers.get("Content-Type", "").lower()
+                if "image" in ct or r.content[:4] in (b"\xff\xd8\xff\xe0", b"\xff\xd8\xff\xe1", b"\x89PNG", b"RIFF"):
+                    return r.content
+            if r.status_code in (404, 403):
+                return None
+        except Exception:
+            time.sleep(0.4 * (attempt + 1))
     return None
 
 
-def try_tmdb(queries: list[str], api_key: str, session: requests.Session) -> tuple[str | None, str]:
-    if not api_key:
-        return None, ""
-    for q in queries:
+def norm(s: str) -> str:
+    return re.sub(r"[\s:：·\-—_,'\"!?！？。、「」『』《》()（）/]+", "", (s or "").lower())
+
+
+def strict_bangumi_fallback(item: dict[str, Any]) -> tuple[str | None, str, str]:
+    media = item.get("media", "")
+    country = item.get("country", "")
+    if media in ANIME_MEDIA:
+        btype = 2
+    elif country == "日本" and media in SERIES_MEDIA:
+        btype = 6
+    else:
+        return None, "", ""
+
+    for q in (item.get("alt", ""), item["title"]):
+        term = (q or "").strip()
+        if not term:
+            continue
         try:
-            r = session.get(
-                "https://api.themoviedb.org/3/search/multi",
-                params={"api_key": api_key, "query": q, "language": "zh-CN"},
+            r = requests.get(
+                f"https://api.bgm.tv/search/subject/{urllib.parse.quote(term)}",
+                params={"type": btype, "responseGroup": "small", "max_results": 5},
+                headers={"User-Agent": "CeruleanReel/1.0"},
                 timeout=8,
             )
-            if r.status_code == 200:
-                for item in r.json().get("results", [])[:3]:
-                    pp = item.get("poster_path")
-                    if pp:
-                        return f"https://image.tmdb.org/t/p/w342{pp}", "tmdb"
-        except Exception:
-            continue
-    return None, ""
-
-
-def try_imdb(queries: list[str], session: requests.Session) -> tuple[str | None, str]:
-    for q in queries:
-        clean = q.strip()
-        if not clean:
-            continue
-        encoded = urllib.parse.quote(clean)
-        first = clean[0].lower()
-        if not re.match(r"[a-z0-9]", first):
-            first = "x"
-        url = f"https://v3.sg.media-imdb.com/suggestion/{first}/{encoded}.json"
-        try:
-            r = session.get(url, headers=HEADERS, timeout=8)
             if r.status_code != 200:
                 continue
-            data = r.json()
-            for item in data.get("d", [])[:5]:
-                qtype = str(item.get("qid", "")).lower()
-                if qtype and qtype not in ("movie", "tvseries", "tvminiseries", "tvmovie", "tvspecial", "video", "short", "anime"):
+            tn = norm(term)
+            for it in r.json().get("list", []):
+                if it.get("type") != btype:
                     continue
-                img = item.get("i") or {}
-                img_url = img.get("imageUrl", "")
-                if img_url and "nopicture" not in img_url.lower():
-                    # Request compact 360px portrait from Amazon/IMDb CDN
-                    resized = re.sub(r"\._V1_.*?\.(jpg|jpeg|png)$", r"._V1_UX360_.\1", img_url, flags=re.I)
-                    return resized, "imdb"
+                if norm(it.get("name", "")) == tn or norm(it.get("name_cn", "")) == tn:
+                    img = ((it.get("images") or {}).get("large") or "").replace("http://", "https://")
+                    if img:
+                        return img, f"bangumi_type{btype}_fallback", it.get("name_cn") or it.get("name") or ""
         except Exception:
             continue
-    return None, ""
+    return None, "", ""
 
 
-def try_bangumi(queries: list[str], session: requests.Session) -> tuple[str | None, str]:
-    bgm_headers = {**HEADERS, "User-Agent": "CeruleanReel/1.0 (https://github.com/DonHaruki/Cerulean-Reel)"}
-    for q in queries:
-        clean = q.strip()
-        if not clean:
-            continue
-        url = f"https://api.bgm.tv/search/subject/{urllib.parse.quote(clean)}?responseGroup=small&max_results=3"
-        try:
-            r = session.get(url, headers=bgm_headers, timeout=8)
-            if r.status_code != 200:
-                continue
-            for item in r.json().get("list", [])[:3]:
-                imgs = item.get("images") or {}
-                img_url = imgs.get("large") or imgs.get("common") or imgs.get("medium")
-                if img_url:
-                    return img_url, "bangumi"
-        except Exception:
-            continue
-    return None, ""
-
-
-def try_wikipedia(queries: list[str], session: requests.Session) -> tuple[str | None, str]:
-    wiki_headers = {**HEADERS, "User-Agent": "CeruleanReel/1.0 (private archive poster fetcher)"}
-    for lang in ("zh", "en"):
-        for q in queries:
-            clean = q.strip()
-            if not clean:
-                continue
-            try:
-                r = session.get(
-                    f"https://{lang}.wikipedia.org/w/api.php",
-                    params={
-                        "action": "query",
-                        "format": "json",
-                        "prop": "pageimages",
-                        "piprop": "thumbnail",
-                        "pithumbsize": 400,
-                        "generator": "search",
-                        "gsrsearch": clean,
-                        "gsrlimit": 2,
-                    },
-                    headers=wiki_headers,
-                    timeout=8,
-                )
-                if r.status_code != 200:
-                    continue
-                pages = (r.json().get("query") or {}).get("pages") or {}
-                for page in pages.values():
-                    thumb = (page.get("thumbnail") or {}).get("source", "")
-                    if thumb and not thumb.lower().endswith(".svg"):
-                        return thumb, f"wiki-{lang}"
-            except Exception:
-                continue
-    return None, ""
-
-
-def try_douban(douban_url: str, session: requests.Session) -> tuple[str | None, str]:
-    global douban_fail_streak, douban_tripped
-    if not douban_url:
-        return None, ""
-    with douban_lock:
-        if douban_tripped:
-            return None, ""
-    try:
-        time.sleep(0.35)
-        r = session.get(douban_url, headers=HEADERS, timeout=8)
-        if r.status_code in (403, 418, 429) or r.status_code >= 500:
-            with douban_lock:
-                douban_fail_streak += 1
-                if douban_fail_streak >= 5:
-                    douban_tripped = True
-            return None, ""
-        text = r.text
-        m = re.search(r'<meta\s+property=["\']og:image["\']\s+content=["\']([^"\']+)["\']', text, re.I)
-        if m:
-            url = html.unescape(m.group(1)).strip()
-            if url and "default" not in url.lower():
-                with douban_lock:
-                    douban_fail_streak = 0
-                return url, "douban"
-    except Exception:
-        with douban_lock:
-            douban_fail_streak += 1
-            if douban_fail_streak >= 5:
-                douban_tripped = True
-    return None, ""
-
-
-def build_queries(title: str, alt_title: str) -> list[str]:
-    out: list[str] = []
-    for raw in (alt_title, title):
-        s = raw.strip()
-        if not s:
-            continue
-        # Remove bracketed notes like (电影版)
-        s_clean = re.sub(r"\([^)]*\)|（[^）]*）", "", s).strip()
-        for cand in (s, s_clean):
-            if cand and cand not in out:
-                out.append(cand)
-    return out[:4]
-
-
-def fetch_one(item: dict[str, Any], tmdb_key: str, force: bool, cache: dict[str, Any]) -> tuple[str, str, str, bool]:
+def fetch_one(
+    item: dict[str, Any],
+    verified_map: dict[str, Any],
+    cache: dict[str, Any],
+    reverify: bool,
+    force: bool,
+) -> dict[str, Any]:
     item_id = item["id"]
     title = item["title"]
-    alt = item["alt"]
-    douban_url = item.get("doubanUrl", "")
     out_path = POSTERS_DIR / f"{item_id}.webp"
+    old_rec = cache.get(item_id, {}) if isinstance(cache.get(item_id), dict) else {}
+    old_url = old_rec.get("url", "")
+    old_src = old_rec.get("source", "")
 
-    # 0. Manual override always wins
+    # Tier 0: User manual overrides always win
     for ext in (".jpg", ".jpeg", ".png", ".webp"):
         mp = MANUAL_DIR / f"{item_id}{ext}"
         if mp.exists():
+            if not force and out_path.exists() and old_src == "manual":
+                return {"id": item_id, "title": title, "status": "kept_manual", "source": "manual"}
             try:
                 accent = save_webp_and_accent(mp.read_bytes(), out_path)
                 with cache_lock:
-                    cache[item_id] = {"source": "manual", "accent": accent}
-                return item_id, title, "manual", True
+                    cache[item_id] = {"source": "manual", "accent": accent, "url": ""}
+                return {"id": item_id, "title": title, "status": "manual", "source": "manual"}
             except Exception:
                 pass
 
-    if not force and out_path.exists() and out_path.stat().st_size > 1000:
-        return item_id, title, "cached", True
+    # Tier 1: Authoritative verified mapping
+    ver = verified_map.get(item_id)
+    if ver and ver.get("poster_url"):
+        # Hard guard: reject forbidden Bangumi types (book=1, music=3, game=4)
+        if ver.get("bgm_type") in (1, 3, 4):
+            return {"id": item_id, "title": title, "status": "rejected_type", "source": "none"}
 
-    session = requests.Session()
-    queries = build_queries(title, alt)
-    # Prefer Bangumi early for Japanese animation / tokusatsu / drama
-    is_jp_media = item.get("country") == "日本" and item.get("media", "") in (
-        "动画电影", "动画番剧/OVA", "特摄剧", "特摄电影", "剧集"
-    )
-    providers = []
-    if tmdb_key:
-        providers.append(lambda: try_tmdb(queries, tmdb_key, session))
-    if is_jp_media:
-        providers.extend([
-            lambda: try_bangumi(queries, session),
-            lambda: try_imdb(queries, session),
-            lambda: try_wikipedia(queries, session),
-        ])
-    else:
-        providers.extend([
-            lambda: try_imdb(queries, session),
-            lambda: try_bangumi(queries, session),
-            lambda: try_wikipedia(queries, session),
-        ])
-    if douban_url:
-        providers.append(lambda: try_douban(douban_url, session))
+        new_url = ver["poster_url"]
+        same_img = img_fingerprint(old_url) == img_fingerprint(new_url)
+        if not force and out_path.exists() and out_path.stat().st_size > 1000 and same_img:
+            return {"id": item_id, "title": title, "status": "kept_verified", "source": ver["method"]}
 
-    for fn in providers:
-        url, source = fn()
-        if not url:
-            continue
-        raw = download_bytes(url, session)
-        if not raw:
-            continue
-        try:
-            accent = save_webp_and_accent(raw, out_path)
-            with cache_lock:
-                cache[item_id] = {"source": source, "accent": accent, "url": url}
-            return item_id, title, source, True
-        except Exception:
-            continue
+        raw = download_bytes(new_url)
+        if raw:
+            try:
+                accent = save_webp_and_accent(raw, out_path)
+                replaced = bool(old_url) and not same_img
+                with cache_lock:
+                    cache[item_id] = {
+                        "source": ver["method"],
+                        "accent": accent,
+                        "url": new_url,
+                        "imdb_id": ver.get("imdb_id", ""),
+                        "bgm_id": ver.get("bgm_id", ""),
+                        "verified_title": ver.get("verified_title", ""),
+                        "verified_year": ver.get("verified_year", ""),
+                    }
+                return {
+                    "id": item_id,
+                    "title": title,
+                    "status": "replaced" if replaced else "downloaded",
+                    "source": ver["method"],
+                    "old_src": old_src,
+                    "old_url": old_url,
+                    "new_url": new_url,
+                    "verified_title": ver.get("verified_title", ""),
+                    "verified_year": ver.get("verified_year", ""),
+                    "ref_id": ver.get("imdb_id") or (f"bgm:{ver.get('bgm_id')}" if ver.get("bgm_id") else ""),
+                }
+            except Exception:
+                pass
 
-    return item_id, title, "missing", False
+    # If already cached and not reverifying, keep
+    if not reverify and not force and out_path.exists() and out_path.stat().st_size > 1000:
+        return {"id": item_id, "title": title, "status": "kept_cached", "source": old_src or "cached"}
+
+    # Tier 2: Strict type-safe fallback (only if verified mapping absent)
+    fb_url, fb_src, fb_title = strict_bangumi_fallback(item)
+    if fb_url:
+        raw = download_bytes(fb_url)
+        if raw:
+            try:
+                accent = save_webp_and_accent(raw, out_path)
+                with cache_lock:
+                    cache[item_id] = {"source": fb_src, "accent": accent, "url": fb_url, "verified_title": fb_title}
+                return {"id": item_id, "title": title, "status": "fallback_verified", "source": fb_src}
+            except Exception:
+                pass
+
+    # Leave existing file if present during reverify but flag as unverified
+    if out_path.exists() and out_path.stat().st_size > 1000:
+        return {"id": item_id, "title": title, "status": "kept_unverified", "source": old_src or "unverified"}
+    return {"id": item_id, "title": title, "status": "missing", "source": "missing"}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--force", action="store_true", help="Re-fetch even if WebP exists")
+    parser.add_argument("--reverify", action="store_true", help="Cross-check and replace mismatched posters")
+    parser.add_argument("--force", action="store_true", help="Force re-download all posters")
     parser.add_argument("--workers", type=int, default=8, help="Concurrent workers")
-    parser.add_argument("--limit", type=int, default=0, help="Optional max items for smoke test")
     args = parser.parse_args()
 
-    cfg = load_json(SYNC_CONFIG, {})
-    tmdb_key = str(cfg.get("tmdb_api_key", "")).strip()
-    cache: dict[str, Any] = load_json(CACHE_FILE, {})
-
+    verified_map = load_json(VERIFIED_FILE, {})
+    cache = load_json(CACHE_FILE, {})
     films = load_json(DATA_DIR / "films.json", [])
     watchlist = load_json(DATA_DIR / "watchlist.json", [])
 
@@ -334,7 +259,6 @@ def main() -> int:
             "alt": f.get("altTitle", ""),
             "country": f.get("country", ""),
             "media": f.get("media", ""),
-            "doubanUrl": f.get("doubanUrl", ""),
         })
     for w in watchlist:
         tasks.append({
@@ -343,49 +267,75 @@ def main() -> int:
             "alt": w.get("originalTitle", ""),
             "country": w.get("country", ""),
             "media": "电影",
-            "doubanUrl": "",
         })
 
-    if args.limit > 0:
-        tasks = tasks[: args.limit]
+    print(
+        f"Running strict poster fetch for {len(tasks)} titles "
+        f"(verified_map={len(verified_map)}, reverify={args.reverify}, workers={args.workers})...",
+        flush=True,
+    )
 
-    POSTERS_DIR.mkdir(parents=True, exist_ok=True)
-    source_stats: dict[str, int] = {}
+    stats: dict[str, int] = {}
+    replaced: list[dict[str, Any]] = []
     missing: list[tuple[str, str]] = []
+    unverified_kept: list[tuple[str, str]] = []
     done = 0
-    total = len(tasks)
-    print(f"Fetching posters for {total} titles (workers={args.workers}, tmdb={'on' if tmdb_key else 'off'})...")
 
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        futs = [pool.submit(fetch_one, item, tmdb_key, args.force, cache) for item in tasks]
+        futs = [pool.submit(fetch_one, it, verified_map, cache, args.reverify, args.force) for it in tasks]
         for fut in as_completed(futs):
-            item_id, title, src, ok = fut.result()
+            res = fut.result()
             done += 1
-            source_stats[src] = source_stats.get(src, 0) + 1
-            if not ok:
-                missing.append((item_id, title))
-            if done % 100 == 0 or done == total:
-                hit = done - len(missing)
-                print(f"  Progress: {done}/{total} | Hits: {hit} ({hit / done * 100:.1f}%) | Missing: {len(missing)}")
+            st = res["status"]
+            stats[st] = stats.get(st, 0) + 1
+            if st == "replaced":
+                replaced.append(res)
+            elif st == "missing":
+                missing.append((res["id"], res["title"]))
+            elif st == "kept_unverified":
+                unverified_kept.append((res["id"], res["title"]))
+            if done % 100 == 0 or done == len(tasks):
+                print(
+                    f"  Progress: {done}/{len(tasks)} | Replaced: {len(replaced)} | Missing: {len(missing)}",
+                    flush=True,
+                )
 
     CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Save missing poster report
-    mlines = [
-        "# 未自动匹配到海报的片目清单（仅本地留存）",
+    # Write audit report
+    alines = [
+        "# 潮蓝映志 · 海报交叉核验纠偏报告（仅本地留存）",
         "",
-        f"> 总计 **{total}** 部 · 命中 **{total - len(missing)}** 部（{(total - len(missing)) / total * 100:.1f}%） · 缺失 **{len(missing)}** 部",
-        "> 手动补图方式：将海报保存为 `posters_manual/<ID>.jpg`（或 `.png`/`.webp`），再运行 `py scripts/fetch_posters.py` 与 `py scripts/sync.py`。",
+        f"> 生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M')} · 核验总数 **{len(tasks)}** 部",
+        f"> 统计：`{json.dumps(stats, ensure_ascii=False)}`",
+        f"> 本次揪出并覆盖替换错配海报：**{len(replaced)}** 张 · 保留未自动核验：**{len(unverified_kept)}** 部 · 缺失：**{len(missing)}** 部",
         "",
-        "| ID | 片名 |",
-        "| :--- | :--- |",
+        "## 一、本次替换修正的海报对照（前 100 条）",
+        "",
+        "| ID | 片名 | 旧来源 | 新核验来源 | 核验片名 / 年份 | 参考编号 |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- |",
     ]
-    for mid, mtitle in sorted(missing):
-        mlines.append(f"| `{mid}` | 《{mtitle}》 |")
+    for r in sorted(replaced, key=lambda x: x["id"])[:100]:
+        alines.append(
+            f"| `{r['id']}` | 《{r['title']}》 | `{r.get('old_src','')}` | `{r['source']}` | "
+            f"{r.get('verified_title','')} ({r.get('verified_year','')}) | `{r.get('ref_id','')}` |"
+        )
+    if unverified_kept:
+        alines.extend(["", "## 二、仍建议人工扫一眼的未自动核验条目", "", "| ID | 片名 |", "| :--- | :--- |"])
+        for uid, utitle in sorted(unverified_kept):
+            alines.append(f"| `{uid}` | 《{utitle}》 |")
+    AUDIT_MD.write_text("\n".join(alines), encoding="utf-8")
+
+    mlines = [
+        "# 未匹配海报清单（仅本地留存）",
+        "",
+        f"> 缺失 **{len(missing)}** 部",
+        "",
+    ] + [f"- `{mid}` 《{mtitle}》" for mid, mtitle in sorted(missing)]
     MISSING_MD.write_text("\n".join(mlines), encoding="utf-8")
 
-    print("Source breakdown:", json.dumps(source_stats, ensure_ascii=False))
-    print(f"Douban breaker tripped: {douban_tripped}")
+    print("Status breakdown:", json.dumps(stats, ensure_ascii=False))
+    print(f"Replaced mismatches: {len(replaced)} | Unverified kept: {len(unverified_kept)} | Missing: {len(missing)}")
     return 0
 
 
