@@ -44,8 +44,8 @@
     "doubanUrl": "https://movie.douban.com/subject/1304528/",
     "waveId": "wave-12",
     "isFormalCut": false,
-    "hasPoster": false,
-    "posterAccent": ""
+    "hasPoster": true,
+    "posterAccent": "#894986"
   },
   {
     "doubanId": "3592853",
@@ -8097,8 +8097,8 @@
     "doubanUrl": "https://movie.douban.com/subject/30299310/",
     "waveId": "wave-09",
     "isFormalCut": false,
-    "hasPoster": false,
-    "posterAccent": ""
+    "hasPoster": true,
+    "posterAccent": "#8c1822"
   },
   {
     "doubanId": "26375689",
@@ -15674,8 +15674,8 @@
     "doubanUrl": "https://movie.douban.com/subject/1295674/",
     "waveId": "wave-05",
     "isFormalCut": false,
-    "hasPoster": false,
-    "posterAccent": ""
+    "hasPoster": true,
+    "posterAccent": "#4c3e37"
   },
   {
     "doubanId": "1293658",
