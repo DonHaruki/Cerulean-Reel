@@ -6975,8 +6975,8 @@
     "doubanUrl": "https://movie.douban.com/subject/6961267/",
     "waveId": null,
     "isFormalCut": false,
-    "hasPoster": false,
-    "posterAccent": ""
+    "hasPoster": true,
+    "posterAccent": "#6f4b3b"
   },
   {
     "doubanId": "1308820",
@@ -8023,8 +8023,8 @@
     "doubanUrl": "https://movie.douban.com/subject/36283010/",
     "waveId": "wave-09",
     "isFormalCut": false,
-    "hasPoster": false,
-    "posterAccent": ""
+    "hasPoster": true,
+    "posterAccent": "#307fd9"
   },
   {
     "doubanId": "3150370",
@@ -8495,8 +8495,8 @@
     "doubanUrl": "https://movie.douban.com/subject/2282053/",
     "waveId": "wave-09",
     "isFormalCut": false,
-    "hasPoster": false,
-    "posterAccent": ""
+    "hasPoster": true,
+    "posterAccent": "#222936"
   },
   {
     "doubanId": "2222967",
@@ -14507,8 +14507,8 @@
     "doubanUrl": "https://movie.douban.com/subject/26838016/",
     "waveId": "wave-05",
     "isFormalCut": false,
-    "hasPoster": false,
-    "posterAccent": ""
+    "hasPoster": true,
+    "posterAccent": "#6a5f53"
   },
   {
     "doubanId": "1302927",
@@ -14894,8 +14894,8 @@
     "doubanUrl": "https://movie.douban.com/subject/3735839/",
     "waveId": "wave-05",
     "isFormalCut": false,
-    "hasPoster": false,
-    "posterAccent": ""
+    "hasPoster": true,
+    "posterAccent": "#9c080e"
   },
   {
     "doubanId": "1292506",

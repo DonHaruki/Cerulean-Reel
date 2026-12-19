@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
-from PIL import Image, ImageOps
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "public" / "data"
@@ -73,7 +73,18 @@ def save_webp_and_accent(img_bytes: bytes, out_path: Path) -> str:
     w, h = img.size
     if w < 120 or h < 120:
         raise ValueError(f"Image too small: {w}x{h}")
-    fitted = ImageOps.fit(img, (TARGET_W, TARGET_H), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
+    if w > h * 1.15:
+        # Landscape title card: blurred backdrop + uncropped centered foreground
+        bg = ImageOps.fit(img, (TARGET_W, TARGET_H), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+        bg = bg.filter(ImageFilter.GaussianBlur(radius=14))
+        bg = ImageEnhance.Brightness(bg).enhance(0.72)
+        fg = img.copy()
+        fg.thumbnail((TARGET_W, TARGET_H), Image.Resampling.LANCZOS)
+        offset = ((TARGET_W - fg.width) // 2, (TARGET_H - fg.height) // 2)
+        bg.paste(fg, offset)
+        fitted = bg
+    else:
+        fitted = ImageOps.fit(img, (TARGET_W, TARGET_H), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fitted.save(out_path, "WEBP", quality=80, method=6)
     thumb = fitted.resize((24, 36)).quantize(colors=6).convert("RGB")
