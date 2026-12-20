@@ -57,6 +57,7 @@ export function App() {
         }
         return;
       }
+      setSelectedFilm(null);
       setActiveView(parsed.view);
       if (parsed.essayId) setActiveEssayId(parsed.essayId);
       if (Object.keys(parsed.filterPatch).length > 0) {
@@ -92,6 +93,7 @@ export function App() {
 
   const exploreCatalog = useCallback((patch?: Partial<CatalogFilter>) => {
     const next = { ...DEFAULT_FILTER, ...(patch || {}) };
+    setSelectedFilm(null);
     setFilter(next);
     setActiveView('catalog');
     window.history.replaceState(null, '', buildCatalogHash(next));
@@ -113,8 +115,14 @@ export function App() {
 
   const closeFilm = useCallback(() => {
     setSelectedFilm(null);
-    window.history.replaceState(null, '', activeView === 'catalog' ? buildCatalogHash(filter) : `#${activeView}`);
-  }, [activeView, filter]);
+    const nextHash =
+      activeView === 'catalog'
+        ? buildCatalogHash(filter)
+        : activeView === 'essays' && activeEssayId
+          ? `#essays/${activeEssayId}`
+          : `#${activeView}`;
+    window.history.replaceState(null, '', nextHash);
+  }, [activeView, activeEssayId, filter]);
 
   const handleToggleWallet = useCallback((id: string) => {
     const exists = walletIds.includes(id);

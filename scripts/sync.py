@@ -415,8 +415,8 @@ def parse_watchlist(md_path: Path) -> list[dict[str, Any]]:
             if m:
                 idx += 1
                 title = m.group(1).strip()
-                meta = m.group(2).strip()
-                meta_parts = [p.strip() for p in meta.split("·")]
+                meta = m.group(2).strip().strip("()（）").strip()
+                meta_parts = [p.strip() for p in re.split(r"\s+·\s+", meta) if p.strip()]
                 orig_year = meta_parts[0] if meta_parts else ""
                 ym = re.match(r"^(.*?),\s*(\d{4})$", orig_year)
                 if ym:

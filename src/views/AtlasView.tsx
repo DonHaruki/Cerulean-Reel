@@ -246,7 +246,7 @@ export function AtlasView({ analytics, theme, onExploreCatalog }: AtlasViewProps
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={analytics.commentDna} layout="vertical" margin={{ left: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor} horizontal={false} />
-                <XAxis type="number" domain={[3.4, 4.7]} tick={{ fill: axisColor, fontSize: 11 }} />
+                <XAxis type="number" domain={[3.0, 4.7]} tick={{ fill: axisColor, fontSize: 11 }} />
                 <YAxis dataKey="label" type="category" tick={{ fill: axisColor, fontSize: 11 }} width={92} />
                 <Tooltip contentStyle={tooltipStyle} />
                 <ReferenceLine x={analytics.kpis.avgRating} stroke="#D94E4E" strokeDasharray="4 3" />
