@@ -314,7 +314,6 @@ export function FilmDetailModal({
                       type="button"
                       onClick={() => {
                         onFilterByTag(tag);
-                        onClose();
                       }}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] transition hover:opacity-80"
                       style={{ borderColor: 'var(--border-strong)', color: 'var(--accent)' }}
@@ -327,7 +326,6 @@ export function FilmDetailModal({
                       type="button"
                       onClick={() => {
                         onFilterByTag('coming_of_age');
-                        onClose();
                       }}
                       className="px-2 py-0.5 rounded-full text-[11px] border"
                       style={{ borderColor: 'rgba(13,148,136,0.35)', color: 'var(--seafoam)' }}
@@ -340,7 +338,6 @@ export function FilmDetailModal({
                       type="button"
                       onClick={() => {
                         onFilterByTag('formal_cut');
-                        onClose();
                       }}
                       className="px-2 py-0.5 rounded-full text-[11px] border"
                       style={{ borderColor: 'rgba(201,138,28,0.4)', color: 'var(--gold)' }}
