@@ -29,6 +29,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check catalog deep-link round trips
+        run: node --test scripts/test_catalog_hash.mjs
+
       - name: Type-check and build
         run: npm run build
 
