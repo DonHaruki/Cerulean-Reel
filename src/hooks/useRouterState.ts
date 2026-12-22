@@ -13,13 +13,13 @@ export const DEFAULT_FILTER: CatalogFilter = {
   sort: 'date_desc',
 };
 
-function parseHash(): {
+function parseHash(hash: string = window.location.hash): {
   view: ViewRoute;
   essayId: string | null;
   filmId: string | null;
   filterPatch: Partial<CatalogFilter>;
 } {
-  const raw = window.location.hash.replace(/^#/, '');
+  const raw = hash.replace(/^#/, '');
   if (!raw) return { view: 'magazine', essayId: null, filmId: null, filterPatch: {} };
 
   const [pathPart, queryPart] = raw.split('?');
@@ -33,6 +33,10 @@ function parseHash(): {
   if (params.get('month')) filterPatch.month = params.get('month') || 'all';
   if (params.get('special')) filterPatch.special = params.get('special') || 'all';
   if (params.get('comments') === '1') filterPatch.onlyComments = true;
+  const sort = params.get('sort');
+  if (sort === 'date_desc' || sort === 'date_asc' || sort === 'rating_desc' || sort === 'comment_len') {
+    filterPatch.sort = sort;
+  }
 
   if (pathPart.startsWith('film/')) {
     return { view: 'magazine', essayId: null, filmId: pathPart.slice(5), filterPatch };
@@ -46,6 +50,11 @@ function parseHash(): {
   return { view: 'magazine', essayId: null, filmId: null, filterPatch: {} };
 }
 
+// A catalog link describes the entire filter state, not a patch to previous navigation.
+export function restoreCatalogFilter(route: ReturnType<typeof parseHash>): CatalogFilter | null {
+  return route.view === 'catalog' ? { ...DEFAULT_FILTER, ...route.filterPatch } : null;
+}
+
 export function buildCatalogHash(filter: CatalogFilter): string {
   const p = new URLSearchParams();
   if (filter.q.trim()) p.set('q', filter.q.trim());
@@ -56,6 +65,7 @@ export function buildCatalogHash(filter: CatalogFilter): string {
   if (filter.month !== 'all') p.set('month', filter.month);
   if (filter.special !== 'all') p.set('special', filter.special);
   if (filter.onlyComments) p.set('comments', '1');
+  if (filter.sort !== DEFAULT_FILTER.sort) p.set('sort', filter.sort);
   const qs = p.toString();
   return qs ? `#catalog?${qs}` : '#catalog';
 }

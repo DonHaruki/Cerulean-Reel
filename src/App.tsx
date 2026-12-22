@@ -4,6 +4,7 @@ import {
   DEFAULT_FILTER,
   buildCatalogHash,
   parseHash,
+  restoreCatalogFilter,
   useLocalStringSet,
   useTheme,
 } from './hooks/useRouterState';
@@ -60,9 +61,8 @@ export function App() {
       setSelectedFilm(null);
       setActiveView(parsed.view);
       if (parsed.essayId) setActiveEssayId(parsed.essayId);
-      if (Object.keys(parsed.filterPatch).length > 0) {
-        setFilter({ ...DEFAULT_FILTER, ...parsed.filterPatch });
-      }
+      const restoredFilter = restoreCatalogFilter(parsed);
+      if (restoredFilter) setFilter(restoredFilter);
     };
     applyHash();
     window.addEventListener('hashchange', applyHash);
