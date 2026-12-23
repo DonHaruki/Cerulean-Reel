@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { BookOpen, Clock } from 'lucide-react';
 import type { Essay, FilmRecord } from '../types/cinema';
 import { PosterCard } from '../components/PosterCard';
+import { matchFilmByTitle, referencedEssayFilms } from '../utils/essayFilmRefs';
 
 interface EssaysViewProps {
   essays: Essay[];
@@ -10,14 +11,6 @@ interface EssaysViewProps {
   films: FilmRecord[];
   walletIds: string[];
   onSelectFilm: (film: FilmRecord) => void;
-}
-
-function matchFilmByTitle(films: FilmRecord[], rawTitle: string): FilmRecord | undefined {
-  const clean = rawTitle.trim();
-  if (!clean || clean.length < 2) return undefined;
-  const exact = films.find((f) => f.title === clean);
-  if (exact) return exact;
-  return films.find((f) => f.title.includes(clean) || (f.altTitle && f.altTitle.includes(clean)));
 }
 
 export function EssaysView({
@@ -30,21 +23,7 @@ export function EssaysView({
 }: EssaysViewProps) {
   const activeEssay = essays.find((e) => e.id === activeEssayId) || essays[0];
 
-  const referencedFilms = useMemo(() => {
-    if (!activeEssay) return [];
-    const seen = new Set<string>();
-    const out: FilmRecord[] = [];
-    const fullText = activeEssay.blocks.map((b) => b.text).join('\n');
-    const matches = fullText.matchAll(/《([^》]+)》/g);
-    for (const m of matches) {
-      const hit = matchFilmByTitle(films, m[1]);
-      if (hit && !seen.has(hit.doubanId)) {
-        seen.add(hit.doubanId);
-        out.push(hit);
-      }
-    }
-    return out;
-  }, [activeEssay, films]);
+  const referencedFilms = useMemo(() => activeEssay ? referencedEssayFilms(activeEssay, films) : [], [activeEssay, films]);
 
   const renderLinkedText = (text: string) => {
     const parts: Array<string | { title: string; film: FilmRecord }> = [];
