@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X, Ticket, ExternalLink, Copy, Check, Film, Calendar, Globe, Tag } from 'lucide-react';
-import type { FilmRecord, WaveItem } from '../types/cinema';
+import type { Essay, FilmRecord, WaveItem } from '../types/cinema';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { adjacentFilms } from '../utils/catalogFilms';
+import { essaysReferencingFilm } from '../utils/essayFilmRefs';
 import { assetUrl } from '../hooks/useCinemaData';
 import { PosterFallback, renderStars } from './PosterCard';
 
@@ -8,6 +11,11 @@ interface FilmDetailModalProps {
   film: FilmRecord | null;
   allFilms: FilmRecord[];
   waves: WaveItem[];
+  essays: Essay[];
+  navigationFilms: FilmRecord[];
+  navigationLabel: string;
+  onNavigateFilm: (film: FilmRecord, mode: 'card' | 'ticket') => void;
+  onOpenEssay: (id: string) => void;
   isCollected: boolean;
   onToggleWallet: (id: string) => void;
   onClose: () => void;
@@ -20,6 +28,11 @@ export function FilmDetailModal({
   film,
   allFilms,
   waves,
+  essays,
+  navigationFilms,
+  navigationLabel,
+  onNavigateFilm,
+  onOpenEssay,
   isCollected,
   onToggleWallet,
   onClose,
@@ -36,19 +49,22 @@ export function FilmDetailModal({
     setMode(initialMode);
     setImgErr(false);
     setCopied(false);
+    setTearAnim(false);
   }, [film?.doubanId, initialMode]);
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(Boolean(film), onClose);
   useEffect(() => {
-    if (!film) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [film, onClose]);
+    const panel = dialogRef.current;
+    if (film && panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+    panel?.querySelector<HTMLElement>('[data-film-scroll]')?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [film?.doubanId, mode, dialogRef]);
+  const referencedEssays = useMemo(() => film ? essaysReferencingFilm(essays, allFilms, film.doubanId) : [], [essays, allFilms, film]);
 
   if (!film) return null;
 
+  const neighbors = adjacentFilms(navigationFilms, film.doubanId);
+  const previous = neighbors.previous;
+  const next = neighbors.next;
   const wave = film.waveId ? waves.find((w) => w.id === film.waveId) : undefined;
   const related = allFilms
     .filter((f) => {
@@ -61,7 +77,9 @@ export function FilmDetailModal({
 
   const handleTear = () => {
     setTearAnim(false);
-    window.requestAnimationFrame(() => setTearAnim(true));
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      window.requestAnimationFrame(() => setTearAnim(true));
+    }
     onToggleWallet(film.doubanId);
   };
 
@@ -86,8 +104,59 @@ export function FilmDetailModal({
     ? 'HALL C · 类型专题厅'
     : 'MAIN HALL · 映志总厅';
 
+  const navigationStrip = neighbors.index >= 0 && (
+    <nav
+      aria-label="相邻影片"
+      className="flex items-center justify-between gap-2 border-b px-4 py-2.5 text-xs"
+      style={{ borderColor: mode === 'ticket' ? '#cbd5e1' : 'var(--border)', color: mode === 'ticket' ? '#475569' : 'var(--ink-muted)', backgroundColor: mode === 'ticket' ? 'var(--ticket-stub)' : 'var(--bg-soft)' }}
+    >
+      <button type="button" disabled={!previous} onClick={() => previous && onNavigateFilm(previous, mode)}
+        className="shrink-0 rounded px-2 py-1 disabled:opacity-40" style={{ color: mode === 'ticket' ? '#0369a1' : 'var(--accent)' }}>
+        ← 上一部
+      </button>
+      <span className="text-center font-mono min-w-0" aria-live="polite">
+        {navigationLabel} · {neighbors.index + 1}/{navigationFilms.length}
+        <span className="sr-only">《{film.title}》</span>
+      </span>
+      <button type="button" disabled={!next} onClick={() => next && onNavigateFilm(next, mode)}
+        className="shrink-0 rounded px-2 py-1 disabled:opacity-40" style={{ color: mode === 'ticket' ? '#0369a1' : 'var(--accent)' }}>
+        下一部 →
+      </button>
+    </nav>
+  );
+
+  const essayIndex = referencedEssays.length > 0 && (
+    <section className="pt-4 border-t space-y-2" style={{ borderColor: mode === 'ticket' ? '#cbd5e1' : 'var(--border)' }}>
+      <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: mode === 'ticket' ? '#475569' : 'var(--ink-muted)' }}>
+        PROGRAM BOOKLET · 曾在哪卷场刊提及
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {referencedEssays.map((essay) => (
+          <button type="button" key={essay.id}
+            onClick={() => onOpenEssay(essay.id)}
+            className="text-left rounded-md border px-2.5 py-1.5 text-xs hover:underline"
+            style={{ borderColor: mode === 'ticket' ? '#cbd5e1' : 'var(--border)', color: mode === 'ticket' ? '#0369a1' : 'var(--accent)', backgroundColor: mode === 'ticket' ? 'var(--ticket-stub)' : 'var(--bg-soft)' }}>
+            {essay.volume} · {essay.title} →
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.defaultPrevented || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const target = e.target;
+        if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="slider"], [role="combobox"]'))) return;
+        const neighbor = e.key === 'ArrowLeft' ? previous : e.key === 'ArrowRight' ? next : undefined;
+        if (neighbor) {
+          e.preventDefault();
+          onNavigateFilm(neighbor, mode);
+        }
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#071625]/60 backdrop-blur-sm animate-enter"
       role="dialog"
       aria-modal="true"
@@ -98,7 +167,7 @@ export function FilmDetailModal({
     >
       {mode === 'ticket' ? (
         /* Retro Cerulean Ticket Stub Mode */
-        <div className={`ticket-shell w-full max-w-md overflow-hidden ${tearAnim ? 'ticket-torn' : ''}`}>
+        <div data-film-scroll className={`ticket-shell w-full max-w-md max-h-[90vh] overflow-y-auto ${tearAnim ? 'ticket-torn' : ''}`}>
           <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-3" style={{ backgroundColor: '#0C4A6E', color: '#F0F9FF' }}>
             <div>
               <div className="font-mono text-[10px] tracking-[0.2em] uppercase text-sky-200">
@@ -127,6 +196,7 @@ export function FilmDetailModal({
             </div>
           </div>
 
+          {navigationStrip}
           <div className="px-6 py-5 space-y-4">
             <div className="flex gap-4">
               <div className="w-20 shrink-0 aspect-[2/3] rounded overflow-hidden border border-sky-900/15 shadow-sm">
@@ -175,6 +245,7 @@ export function FilmDetailModal({
                 {film.comment || '（本次观影未留存公开短评，仅记录日期与星级刻度。）'}
               </p>
             </div>
+            {essayIndex}
           </div>
 
           <div className="ticket-perforation px-6 py-4 flex items-center justify-between gap-2" style={{ backgroundColor: 'var(--ticket-stub)' }}>
@@ -206,6 +277,7 @@ export function FilmDetailModal({
       ) : (
         /* Editorial Archive Card Mode */
         <div
+          data-film-scroll
           className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-lg border shadow-2xl"
           style={{
             backgroundColor: 'var(--bg-card)',
@@ -248,6 +320,7 @@ export function FilmDetailModal({
             </div>
           </div>
 
+          {navigationStrip}
           <div className="p-5 sm:p-7 space-y-6">
             <div className="flex flex-col sm:flex-row gap-6">
               {/* Poster */}
@@ -402,6 +475,8 @@ export function FilmDetailModal({
                 </div>
               </div>
             </div>
+
+            {essayIndex}
 
             {/* Related Films */}
             {related.length > 0 && (
