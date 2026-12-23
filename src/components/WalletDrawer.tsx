@@ -1,7 +1,10 @@
-import { X, Trash2, Ticket } from 'lucide-react';
+import { useState } from 'react';
+import { Download, X, Trash2, Ticket } from 'lucide-react';
 import type { FilmRecord } from '../types/cinema';
 import { assetUrl } from '../hooks/useCinemaData';
 import { PosterFallback, renderStars } from './PosterCard';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { downloadWalletMarkdown } from '../utils/walletExport';
 
 interface WalletDrawerProps {
   open: boolean;
@@ -22,6 +25,8 @@ export function WalletDrawer({
   onRemove,
   onClear,
 }: WalletDrawerProps) {
+  const [exportError, setExportError] = useState(false);
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
   if (!open) return null;
 
   const collected = walletIds
@@ -36,6 +41,11 @@ export function WalletDrawer({
       }}
     >
       <aside
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wallet-drawer-title"
+        tabIndex={-1}
         className="w-full max-w-sm h-full border-l shadow-2xl flex flex-col"
         style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-strong)' }}
       >
@@ -45,7 +55,7 @@ export function WalletDrawer({
         >
           <div className="flex items-center gap-2">
             <Ticket className="w-4 h-4" style={{ color: 'var(--coral)' }} />
-            <span className="font-serif font-bold text-base" style={{ color: 'var(--ink)' }}>
+            <span id="wallet-drawer-title" className="font-serif font-bold text-base" style={{ color: 'var(--ink)' }}>
               已撕票夹（{collected.length}）
             </span>
           </div>
@@ -60,7 +70,7 @@ export function WalletDrawer({
                 清空
               </button>
             )}
-            <button type="button" onClick={onClose} className="p-1 hover:opacity-70" style={{ color: 'var(--ink-soft)' }}>
+            <button type="button" onClick={onClose} aria-label="关闭票夹" className="p-1 hover:opacity-70" style={{ color: 'var(--ink-soft)' }}>
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -122,6 +132,7 @@ export function WalletDrawer({
                   className="p-1.5 rounded opacity-50 hover:opacity-100"
                   style={{ color: 'var(--coral)' }}
                   title="移出票夹"
+                  aria-label={`将《${film.title}》移出票夹`}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -129,6 +140,35 @@ export function WalletDrawer({
             ))
           )}
         </div>
+
+        {collected.length > 0 && (
+          <div
+            className="px-5 py-4 border-t"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-soft)' }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setExportError(false);
+                try {
+                  downloadWalletMarkdown(collected);
+                } catch {
+                  setExportError(true);
+                }
+              }}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-md border font-mono text-xs hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{ borderColor: 'var(--accent)', color: 'var(--accent)', outlineColor: 'var(--accent)' }}
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              导出片单 · Markdown
+            </button>
+            {exportError && (
+              <p role="alert" className="mt-2 text-xs" style={{ color: 'var(--coral)' }}>
+                暂时无法发起下载，请在支持本地文件下载的浏览器中重试。
+              </p>
+            )}
+          </div>
+        )}
       </aside>
     </div>
   );
