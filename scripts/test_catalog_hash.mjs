@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from 'typescript';
 
+// Include the focused interaction regressions in the existing PR test entrypoint.
+import './test_cerulean_interactions.mjs';
+
 // Compile the actual TypeScript module with the project's existing compiler.
 // Its exported pure helpers take explicit hashes, so these tests need no DOM.
 const require = createRequire(import.meta.url);
