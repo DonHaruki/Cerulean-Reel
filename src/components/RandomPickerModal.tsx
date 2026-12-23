@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Sparkles, Ticket } from 'lucide-react';
 import type { FilmRecord, WatchlistItem } from '../types/cinema';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface RandomPickerModalProps {
   open: boolean;
@@ -33,12 +34,23 @@ export function RandomPickerModal({
   const [rolling, setRolling] = useState(false);
   const [pickedWatch, setPickedWatch] = useState<WatchlistItem | null>(null);
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose);
+  const drawTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (!open) setRolling(false);
+    return () => {
+      if (drawTimer.current !== undefined) window.clearTimeout(drawTimer.current);
+      drawTimer.current = undefined;
+    };
+  }, [open]);
+
   if (!open) return null;
 
   const handleDraw = () => {
     setPickedWatch(null);
-    setRolling(true);
-    setTimeout(() => {
+    const draw = () => {
+      drawTimer.current = undefined;
       setRolling(false);
       if (pool === 'watchlist') {
         if (!watchlist.length) return;
@@ -53,9 +65,16 @@ export function RandomPickerModal({
       else if (pool === 'all_commented') candidates = films.filter((f) => f.hasComment);
       if (!candidates.length) candidates = films;
       const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      if (!chosen) return;
       onClose();
       onPickFilm(chosen);
-    }, 620);
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      draw();
+    } else {
+      setRolling(true);
+      drawTimer.current = window.setTimeout(draw, 620);
+    }
   };
 
   return (
@@ -66,7 +85,12 @@ export function RandomPickerModal({
       }}
     >
       <div
-        className="w-full max-w-md rounded-lg border overflow-hidden shadow-2xl"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="random-picker-title"
+        tabIndex={-1}
+        className="w-full max-w-md max-h-[90vh] rounded-lg border overflow-y-auto shadow-2xl"
         style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-strong)' }}
       >
         <div
@@ -75,11 +99,11 @@ export function RandomPickerModal({
         >
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <span className="font-serif font-bold text-base" style={{ color: 'var(--ink)' }}>
+            <span id="random-picker-title" className="font-serif font-bold text-base" style={{ color: 'var(--ink)' }}>
               今夜替我排片
             </span>
           </div>
-          <button type="button" onClick={onClose} className="p-1 rounded hover:opacity-70" style={{ color: 'var(--ink-soft)' }}>
+          <button type="button" onClick={onClose} aria-label="关闭随机排片" className="p-1 rounded hover:opacity-70" style={{ color: 'var(--ink-soft)' }}>
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -96,6 +120,8 @@ export function RandomPickerModal({
                 <button
                   key={item.key}
                   type="button"
+                  aria-pressed={active}
+                  disabled={rolling}
                   onClick={() => {
                     setPool(item.key);
                     setPickedWatch(null);
@@ -157,6 +183,7 @@ export function RandomPickerModal({
           <button
             type="button"
             disabled={rolling}
+            aria-busy={rolling}
             onClick={handleDraw}
             className={`w-full py-2.5 rounded-md text-sm font-medium flex items-center justify-center gap-2 transition ${
               rolling ? 'animate-shuffle opacity-90' : 'hover:opacity-92'
