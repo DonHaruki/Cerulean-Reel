@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Film, BookOpen, Bookmark, X } from 'lucide-react';
 import type { Essay, FilmRecord, WatchlistItem } from '../types/cinema';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -31,12 +32,12 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose, inputRef);
 
   useEffect(() => {
     if (open) {
       setQuery('');
       setActiveIdx(0);
-      setTimeout(() => inputRef.current?.focus(), 30);
     }
   }, [open]);
 
@@ -108,6 +109,11 @@ export function CommandPalette({
       }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="全馆检索"
+        tabIndex={-1}
         className="w-full max-w-xl rounded-lg border overflow-hidden shadow-2xl"
         style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-strong)' }}
       >
@@ -116,11 +122,13 @@ export function CommandPalette({
           <input
             ref={inputRef}
             type="text"
+            aria-label="检索馆藏及场刊"
+            aria-describedby="command-palette-help"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') onClose();
-              else if (e.key === 'ArrowDown') {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 setActiveIdx((i) => Math.min(i + 1, Math.max(0, results.length - 1)));
               } else if (e.key === 'ArrowUp') {
@@ -135,11 +143,12 @@ export function CommandPalette({
             className="flex-1 bg-transparent text-sm outline-none"
             style={{ color: 'var(--ink)' }}
           />
-          <button type="button" onClick={onClose} className="p-1 opacity-60 hover:opacity-100" style={{ color: 'var(--ink-soft)' }}>
+          <button type="button" onClick={onClose} aria-label="关闭检索" className="p-1 opacity-60 hover:opacity-100" style={{ color: 'var(--ink-soft)' }}>
             <X className="w-4 h-4" />
           </button>
         </div>
 
+        <span className="sr-only" aria-live="polite">{results[activeIdx]?.title || '未选中条目'}</span>
         <div className="max-h-[55vh] overflow-y-auto p-2">
           {results.length === 0 ? (
             <div className="py-10 text-center text-xs font-mono" style={{ color: 'var(--ink-muted)' }}>
@@ -189,8 +198,8 @@ export function CommandPalette({
           className="px-4 py-2 border-t flex items-center justify-between text-[10px] font-mono"
           style={{ borderColor: 'var(--border)', color: 'var(--ink-muted)', backgroundColor: 'var(--bg-soft)' }}
         >
-          <span>↑ ↓ 选择 · Enter 打开 · Esc 关闭</span>
-          <span>命中 {results.length} 条</span>
+          <span id="command-palette-help">↑ ↓ 选择 · Enter 打开 · Esc 关闭</span>
+          <span aria-live="polite">命中 {results.length} 条</span>
         </div>
       </div>
     </div>
