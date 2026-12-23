@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { LayoutGrid, List, Clock, RotateCcw, Search, X } from 'lucide-react';
 import type { AnalyticsData, CatalogFilter, CatalogLayout, CatalogSort, FilmRecord } from '../types/cinema';
 import { assetUrl } from '../hooks/useCinemaData';
+import { filterCatalogFilms } from '../utils/catalogFilms';
 import { PosterCard, PosterFallback, renderStars } from '../components/PosterCard';
 
 interface CatalogViewProps {
@@ -32,48 +33,7 @@ export function CatalogView({
     return Array.from(s).sort();
   }, [films]);
 
-  const filtered = useMemo(() => {
-    const q = filter.q.trim().toLowerCase();
-    const list = films.filter((f) => {
-      if (filter.onlyComments && !f.hasComment) return false;
-      if (filter.country !== 'all' && f.country !== filter.country) return false;
-      if (filter.media !== 'all' && f.media !== filter.media) return false;
-      if (filter.year !== 'all' && f.year !== filter.year) return false;
-      if (filter.month !== 'all' && String(f.month) !== filter.month) return false;
-      if (filter.rating === '5' && f.rating !== 5) return false;
-      if (filter.rating === '4' && f.rating !== 4) return false;
-      if (filter.rating === '3' && f.rating !== 3) return false;
-      if (filter.rating === 'low' && (f.rating === 0 || f.rating > 2)) return false;
-      if (filter.rating === 'unrated' && f.rating !== 0) return false;
-      if (filter.special !== 'all') {
-        if (filter.special === 'coming_of_age' && !f.isComingOfAge) return false;
-        else if (filter.special === 'formal_cut' && !f.isFormalCut) return false;
-        else if (filter.special.startsWith('wave-') && f.waveId !== filter.special) return false;
-        else if (
-          filter.special !== 'coming_of_age' &&
-          filter.special !== 'formal_cut' &&
-          !filter.special.startsWith('wave-') &&
-          !f.tags.includes(filter.special) &&
-          f.comingOfAgeType !== filter.special
-        ) {
-          return false;
-        }
-      }
-      if (q) {
-        const hay = `${f.title} ${f.altTitle} ${f.country} ${f.media} ${f.tags.join(' ')} ${f.comment}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    list.sort((a, b) => {
-      if (filter.sort === 'date_asc') return (a.date || '9999').localeCompare(b.date || '9999');
-      if (filter.sort === 'rating_desc') return b.rating - a.rating || (b.date || '').localeCompare(a.date || '');
-      if (filter.sort === 'comment_len') return b.commentLen - a.commentLen || b.rating - a.rating;
-      return (b.date || '').localeCompare(a.date || '');
-    });
-    return list;
-  }, [films, filter]);
+  const filtered = useMemo(() => filterCatalogFilms(films, filter), [films, filter]);
 
   const activeChips = useMemo(() => {
     const chips: Array<{ key: keyof CatalogFilter; label: string }> = [];

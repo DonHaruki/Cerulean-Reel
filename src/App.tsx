@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCinemaData } from './hooks/useCinemaData';
+import { filterCatalogFilms } from './utils/catalogFilms';
 import {
   DEFAULT_FILTER,
   buildCatalogHash,
@@ -31,6 +32,7 @@ export function App() {
   const [activeEssayId, setActiveEssayId] = useState<string>('coming-of-age');
   const [selectedFilm, setSelectedFilm] = useState<FilmRecord | null>(null);
   const [modalInitialMode, setModalInitialMode] = useState<'card' | 'ticket'>('card');
+  const [filmNavigationScope, setFilmNavigationScope] = useState<'catalog' | 'all'>('all');
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -55,6 +57,10 @@ export function App() {
         if (hit) {
           setSelectedFilm(hit);
           setModalInitialMode('card');
+          setFilmNavigationScope('all');
+          setSearchOpen(false);
+          setPickerOpen(false);
+          setWalletOpen(false);
         }
         return;
       }
@@ -72,6 +78,7 @@ export function App() {
   // Global keyboard shortcuts ('/' or Ctrl/Cmd+K)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (searchOpen || pickerOpen || walletOpen || selectedFilm || e.isComposing) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -83,12 +90,12 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [searchOpen, pickerOpen, walletOpen, selectedFilm]);
 
   const navigate = useCallback((view: ViewRoute) => {
     setActiveView(view);
     window.history.replaceState(null, '', view === 'catalog' ? buildCatalogHash(filter) : `#${view}`);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, [filter]);
 
   const exploreCatalog = useCallback((patch?: Partial<CatalogFilter>) => {
@@ -97,18 +104,19 @@ export function App() {
     setFilter(next);
     setActiveView('catalog');
     window.history.replaceState(null, '', buildCatalogHash(next));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleSelectEssay = useCallback((id: string) => {
     setActiveEssayId(id);
     setActiveView('essays');
     window.history.replaceState(null, '', `#essays/${id}`);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const openFilm = useCallback((film: FilmRecord, mode: 'card' | 'ticket' = 'card') => {
+  const openFilm = useCallback((film: FilmRecord, mode: 'card' | 'ticket' = 'card', scope: 'catalog' | 'all' = 'all') => {
     setModalInitialMode(mode);
+    setFilmNavigationScope(scope);
     setSelectedFilm(film);
     window.history.replaceState(null, '', `#film/${film.doubanId}`);
   }, []);
@@ -142,9 +150,11 @@ export function App() {
     setActiveView('magazine');
     window.history.replaceState(null, '', '#magazine');
     setTimeout(() => {
-      document.getElementById('curated-features')?.scrollIntoView({ behavior: 'smooth' });
+      document.getElementById('curated-features')?.scrollIntoView({ behavior: 'auto' });
     }, 80);
   }, []);
+
+  const navigationFilms = useMemo(() => filterCatalogFilms(data?.films ?? [], filmNavigationScope === 'catalog' ? filter : DEFAULT_FILTER), [data, filmNavigationScope, filter]);
 
   if (loading) {
     return (
@@ -217,7 +227,7 @@ export function App() {
               window.history.replaceState(null, '', '#catalog');
             }}
             walletIds={walletIds}
-            onSelectFilm={(f) => openFilm(f, 'card')}
+            onSelectFilm={(f) => openFilm(f, 'card', 'catalog')}
           />
         )}
 
@@ -251,6 +261,14 @@ export function App() {
         film={selectedFilm}
         allFilms={data.films}
         waves={data.analytics.waves}
+        essays={data.essays}
+        navigationFilms={navigationFilms}
+        navigationLabel={filmNavigationScope === 'catalog' ? '当前筛选片库' : '全馆日期倒序'}
+        onNavigateFilm={(f, mode) => openFilm(f, mode, filmNavigationScope)}
+        onOpenEssay={(id) => {
+          setSelectedFilm(null);
+          handleSelectEssay(id);
+        }}
         isCollected={selectedFilm ? walletIds.includes(selectedFilm.doubanId) : false}
         onToggleWallet={handleToggleWallet}
         onClose={closeFilm}

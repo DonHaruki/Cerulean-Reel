@@ -204,6 +204,26 @@
   animation: shuffleTilt 0.24s ease-in-out infinite;
 }
 
+/* Make keyboard focus visible even on controls that suppress the native outline. */
+:where(button, a[href], input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Preserve the normal Ocean Side motion while honoring the system preference. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .poster-card:hover {
+    transform: none;
+  }
+}
+
 @media print {
   body::before,
   body::after,
