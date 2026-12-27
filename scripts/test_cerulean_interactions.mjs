@@ -254,3 +254,25 @@ test('reduced motion skips the picker delay, and closing a rolling picker cancel
     globalThis.window = oldWindow;
   }
 });
+
+test('catalog year selector follows new archive years, and filters 2027 records', () => {
+  const records = [...films.map(f => f.doubanId === '3' ? { ...f, year: '2024' } : f), film('4', '丁片', { year: '2027', date: '2027-01-01', month: 1 }),
+    film('5', '未标注', { year: '', date: '', month: 0 }), film('6', '异常', { year: 'invalid' })];
+  assert.deepEqual(catalog.catalogYears(records), ['2027', '2025', '2024']);
+  assert.deepEqual(catalog.catalogYears([]), []);
+  const { CatalogView } = loadSource('src/views/CatalogView.tsx', {
+    ...shared, '../utils/catalogFilms': catalog,
+    '../components/PosterCard': { PosterCard: 'PosterCard', PosterFallback: 'PosterFallback', renderStars: () => '' },
+  });
+  const changes = [], noop = () => {};
+  const analytics = { allCountries: ['日本', '中国香港'], allMedia: ['电影'], waves: [], kpis: {} };
+  const tree = CatalogView({ films: records, analytics, filter, onChangeFilter: f => changes.push(f),
+    onResetFilter: noop, walletIds: [], onSelectFilm: noop });
+  const yearSelect = nodes(tree).find(n => n.type === 'select' && textOf(n).includes('全部年份'));
+  assert.ok(yearSelect);
+  const options = nodes(yearSelect).filter(n => n.type === 'option');
+  assert.deepEqual(options.map(o => o.props.value), ['all', '2027', '2025', '2024']);
+  yearSelect.props.onChange({ target: { value: '2027' } });
+  assert.equal(changes[0].year, '2027');
+  assert.deepEqual(catalog.filterCatalogFilms(records, changes[0]).map(f => f.doubanId), ['4']);
+});

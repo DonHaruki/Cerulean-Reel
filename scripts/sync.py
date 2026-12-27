@@ -648,7 +648,9 @@ def build_analytics(films: list[dict[str, Any]], watchlist: list[dict[str, Any]]
     break_pct = round(break_count / len(dates) * 100, 1) if dates else 0
 
     # Yearly evolution + Coming-of-Age V-curve
-    years = ["2022", "2023", "2024", "2025", "2026"]
+    # The archive grows beyond its original 2022–2026 volume. Derive both
+    # annual series from valid marking years in the same input records.
+    years = sorted({f["year"] for f in films if re.fullmatch(r"[1-9][0-9]{3}", f["year"])})
     yearly = []
     for yr in years:
         yf = [f for f in films if f["year"] == yr]

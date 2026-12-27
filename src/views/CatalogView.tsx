@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { LayoutGrid, List, Clock, RotateCcw, Search, X } from 'lucide-react';
 import type { AnalyticsData, CatalogFilter, CatalogLayout, CatalogSort, FilmRecord } from '../types/cinema';
 import { assetUrl } from '../hooks/useCinemaData';
-import { filterCatalogFilms } from '../utils/catalogFilms';
+import { catalogYears, filterCatalogFilms } from '../utils/catalogFilms';
 import { PosterCard, PosterFallback, renderStars } from '../components/PosterCard';
 
 interface CatalogViewProps {
@@ -33,6 +33,7 @@ export function CatalogView({
     return Array.from(s).sort();
   }, [films]);
 
+  const years = useMemo(() => catalogYears(films), [films]);
   const filtered = useMemo(() => filterCatalogFilms(films, filter), [films, filter]);
 
   const activeChips = useMemo(() => {
@@ -186,7 +187,7 @@ export function CatalogView({
             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--ink)' }}
           >
             <option value="all">全部年份</option>
-            {['2026', '2025', '2024', '2023', '2022'].map((y) => (
+            {years.map((y) => (
               <option key={y} value={y}>{y} 年</option>
             ))}
           </select>
