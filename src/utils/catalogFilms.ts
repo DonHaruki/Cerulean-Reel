@@ -1,5 +1,10 @@
 import type { CatalogFilter, FilmRecord } from '../types/cinema';
 
+/** Marking years present in the archive (newest first), not a fixed publication range. */
+export function catalogYears(films: readonly Pick<FilmRecord, 'year'>[]): string[] {
+  return [...new Set(films.map((film) => film.year).filter((year) => /^[1-9][0-9]{3}$/.test(year)))].sort().reverse();
+}
+
 /** Shared catalogue ordering for the wall and the detail dialog. */
 export function filterCatalogFilms(films: readonly FilmRecord[], filter: CatalogFilter): FilmRecord[] {
   const q = filter.q.trim().toLowerCase();
